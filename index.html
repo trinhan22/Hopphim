@@ -3033,39 +3033,39 @@ footer {
 
         const HERO_CONFIG = [
             { 
-                slug: "sep-oi-mai-dung-gap-nhau",
-                titleImage: "https://wibey.netlify.app/1_title.png",
-                customImage: "https://wibey.netlify.app/1_panel.webp",
-                mobileImage: "https://wibey.netlify.app/1_poster.png",
+                slug: "100-ngay-lua-doi",
+                titleImage: "1_title.png",
+                customImage: "1_panel.png",
+                mobileImage: "1_poster.png",
                 imdb: "8.7"
             },
             { 
-                slug: "bai-hoc-dang-doi",
-                titleImage: "https://wibey.netlify.app/2_title.png",
-                customImage: "https://wibey.netlify.app/2_panel.webp",
-                mobileImage: "https://wibey.netlify.app/2_poster.png",
+                slug: "bac-si-x",
+                titleImage: "2_title.png",
+                customImage: "2_panel.png",
+                mobileImage: "2_poster.png",
+                imdb: "7.5"
+            },
+            { 
+                slug: "thap-van-cuong-hoa-nhap-mong-lai",
+                titleImage: "3_title.png",
+                customImage: "3_panel.png",
+                mobileImage: "3_poster.png",
+                imdb: "8.0"
+            },
+            { 
+                slug: "hom-nay-troi-do-mua-bong-may",
+                titleImage: "4_title.png",
+                customImage: "4_panel.png",
+                mobileImage: "4_poster.png",
                 imdb: "8.6"
             },
             { 
-                slug: "bong-ma-hanh-phuc",
-                titleImage: "https://wibey.netlify.app/3_title.png",
-                customImage: "https://wibey.netlify.app/3_panel.webp",
-                mobileImage: "https://wibey.netlify.app/3_poster.png",
-                imdb: "0.0"
-            },
-            { 
                 slug: "vi-me-anh-phan-chia-tay",
-                titleImage: "https://wibey.netlify.app/4_title.png",
-                customImage: "https://wibey.netlify.app/4_panel.webp",
-                mobileImage: "https://wibey.netlify.app/4_poster.png",
+                titleImage: "5_title.png",
+                customImage: "5_panel.png",
+                mobileImage: "5_poster.png",
                 imdb: "0.0"
-            },
-            { 
-                slug: "phu-nhan-dai-quan-the-ky-21",
-                titleImage: "https://wibey.netlify.app/5_title.png",
-                customImage: "https://wibey.netlify.app/5_panel.webp",
-                mobileImage: "https://wibey.netlify.app/5_poster.png",
-                imdb: "8.0"
             },
         ];
 
@@ -3618,7 +3618,7 @@ footer {
 
         // 1. TOP 5 PHIM BỘ
         async function loadTop5() {
-            const MANUAL_TOP_5 = ["bai-hoc-dang-doi", "bong-ma-hanh-phuc", "vi-me-anh-phan-chia-tay", "phu-nhan-dai-quan-the-ky-21", "tieng-yeu-nay-anh-dich-duoc-khong"];
+            const MANUAL_TOP_5 = ["100-ngay-lua-doi", "bac-si-x", "thap-van-cuong-hoa-nhap-mong-lai", "hom-nay-troi-do-mua-bong-may", "vi-me-anh-phan-chia-tay"];
             const container = document.getElementById('top5List');
             if(!container) return;
             let html = '';
@@ -3656,7 +3656,7 @@ footer {
 
         // 2. TẢI PHIM CHIẾU RẠP
         async function loadCinemaMovies() {
-            const CINEMA_SLUGS = ["nha-ba-toi-mot-phong", "tho-oi", "cam-on-nguoi-da-thuc-cung-toi", "truy-tim-long-dien-huong", "tu-chien-tren-khong"]; 
+            const CINEMA_SLUGS = ["nguoi-nhen-khoi-dau-moi", "hanh-trinh-cua-moana-2026", "mot-dem-duy-nhat", "ngay-tan-cua-pho-oak", "vung-dat-quy-du-2026"]; 
             const container = document.getElementById('cinemaList');
             if(!container) return;
             let html = '';
