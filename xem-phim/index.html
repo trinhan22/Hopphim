@@ -3215,6 +3215,7 @@ footer {
 
     // --- 🔥 LOGIC TỰ ĐỘNG CHUYỂN TẬP TIẾP THEO ---
     window.playNextEpisode = function() {
+        document.querySelectorAll('.plyr-popup-box.active').forEach(p => p.classList.remove('active'));
         if (!window.currentMovieEpisodesData || window.currentMovieEpisodesData.length === 0) return;
         const svData = window.currentMovieEpisodesData[window.currentServerIndex].server_data;
         const nextIdx = window.currentEpIndex + 1;
@@ -4180,10 +4181,26 @@ footer {
                 window.renderChunkToDOM(window.currentActiveChunkIdx);
 
                 // --- SỰ KIỆN NÚT PiP TÙY CHỈNH ---
+                // --- HÀM ĐÓNG TẤT CẢ POPUP & CHẶN NỔI BỌT BÊN TRONG POPUP ---
+                const closeAllPopups = () => {
+                    document.querySelectorAll('.plyr-popup-box').forEach(popup => {
+                        popup.classList.remove('active');
+                    });
+                };
+
+                // Prevent clicks inside any popup from bubbling out
+                document.querySelectorAll('.plyr-popup-box').forEach(popup => {
+                    popup.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                    });
+                });
+
+                // --- SỰ KIỆN NÚT PiP TÙY CHỈNH ---
                 const pipBtn = document.getElementById('btn-pip-custom');
-                if(pipBtn) {
+                if (pipBtn) {
                     pipBtn.addEventListener('click', (e) => {
                         e.stopPropagation();
+                        closeAllPopups();
                         if (plyrInstance) {
                             plyrInstance.pip = !plyrInstance.pip;
                         } else {
@@ -4197,23 +4214,16 @@ footer {
                     });
                 }
 
-                // --- SỰ KIỆN MỞ CÁC POPUP CHUNG ---
-                const closeAllPopups = () => // Prevent clicks inside the popup from triggering the document "click outside" close handler
-                document.querySelectorAll('.plyr-popup-box').forEach(popup => {
-                    popup.addEventListener('click', (e) => {
-                        e.stopPropagation();
-                    });
-                });
-
+                // --- SỰ KIỆN MỞ CÁC POPUP CHUNG (TỰ ĐÓNG POPUP CŨ KHI MỞ POPUP MỚI) ---
                 ['episodes', 'audiosub', 'speed', 'quality'].forEach(key => {
                     const btn = document.getElementById(`btn-show-${key}-mini`) || document.getElementById(`btn-${key}-custom`);
-                    if(btn) {
+                    const p = document.getElementById(`popup-${key}`);
+                    if (btn && p) {
                         btn.addEventListener('click', (e) => {
                             e.stopPropagation();
-                            const p = document.getElementById(`popup-${key}`);
                             const isActive = p.classList.contains('active');
                             closeAllPopups();
-                            if(!isActive) p.classList.add('active');
+                            if (!isActive) p.classList.add('active');
                         });
                     }
                 });
@@ -4298,9 +4308,16 @@ footer {
                     });
                 });
 
-                document.querySelector('.plyr').addEventListener('click', (e) => {
-                    if (!e.target.closest('.plyr-popup-box') && !e.target.closest('.custom-controls-group')) closeAllPopups();
-                });
+                if (window._plyrOutsideClickHandler) {
+                    document.removeEventListener('click', window._plyrOutsideClickHandler, true);
+                }
+                window._plyrOutsideClickHandler = (e) => {
+                    if (!document.querySelector('.plyr-popup-box.active')) return;
+                    // Ignore clicks inside an open popup or on custom popup trigger buttons (so toggle still works)
+                    if (e.target.closest('.plyr-popup-box') || e.target.closest('.plyr__custom-btn')) return;
+                    closeAllPopups();
+                };
+                document.addEventListener('click', window._plyrOutsideClickHandler, true);
             }
         }, 200); 
     }
