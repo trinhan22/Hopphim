@@ -956,6 +956,23 @@
     flex-wrap: wrap !important;
     padding: 0 10px 10px 10px !important;
 }
+
+/* Hide bottom controls by default even when paused, unless the mouse is active over the player */
+.plyr--video.plyr--paused .plyr__controls {
+    opacity: 0 !important;
+    pointer-events: none !important;
+    transform: translateY(100%) !important;
+}
+
+/* Show bottom controls when mouse moves over the player (or while hovering controls/popups) */
+.plyr--video.mouse-active .plyr__controls,
+.plyr--video .plyr__controls:hover,
+.plyr--video.plyr--paused.mouse-active .plyr__controls {
+    opacity: 1 !important;
+    pointer-events: auto !important;
+    transform: translateY(0) !important;
+}
+
 .plyr__controls > .plyr__progress__container,
 .plyr__controls > .plyr__progress {
     width: 100% !important;
@@ -1212,6 +1229,37 @@
 .pas-item.active { color: var(--plyr-color-main) !important; }
 .pas-item i { opacity: 0; width: 14px; font-size: 0.85rem;}
 .pas-item.active i { color: var(--plyr-color-main) !important; opacity: 1 !important; }
+
+/* Episode Pagination Tabs inside the Player Popup */
+.pep-tabs {
+    display: flex;
+    gap: 8px;
+    padding: 10px 12px 0 12px;
+    overflow-x: auto;
+    border-bottom: 1px solid rgba(255,255,255,0.05);
+    background: rgba(0,0,0,0.4);
+}
+.pep-tabs::-webkit-scrollbar { display: none; }
+.pep-tab-btn {
+    background: rgba(255,255,255,0.05);
+    color: #888;
+    padding: 6px 12px;
+    border-radius: 6px;
+    font-weight: 700;
+    font-size: 0.8rem;
+    cursor: pointer;
+    transition: 0.2s;
+    white-space: nowrap;
+    margin-bottom: 10px;
+}
+.pep-tab-btn:hover {
+    background: rgba(255,255,255,0.1);
+    color: #fff;
+}
+.pep-tab-btn.active {
+    background: rgba(255, 94, 98, 0.15);
+    color: var(--plyr-color-main);
+}
     </style>
 </head>
 <body>
@@ -1655,7 +1703,9 @@
                 
         let tempSelectedMovie = null; 
         let targetRoomData = null;
-        let globalEpisodes = [];
+        let globalServers = [];       // Stores all servers (Vietsub, Thuyết Minh, etc.)
+        let globalEpisodes = [];      // Current server's episode list
+        let localServerIndex = 0;     // Current active server index
         let localEpIndex = 0;
         let currentRoomListener = null;
 
@@ -2197,10 +2247,12 @@
                     document.getElementById('guest-exclusive-tools').style.display = 'flex'; 
                 }
 
-                if (localEpIndex !== data.epIndex || !videoElement.getAttribute('data-loaded')) {
+                const serverIdx = data.serverIndex || 0;
+                if (localEpIndex !== data.epIndex || localServerIndex !== serverIdx || !videoElement.getAttribute('data-loaded')) {
                     localEpIndex = data.epIndex;
+                    localServerIndex = serverIdx;
                     videoElement.setAttribute('data-loaded', 'false'); 
-                    await loadMovieFromApi(data.movieSlug, data.epIndex);
+                    await loadMovieFromApi(data.movieSlug, data.epIndex, serverIdx);
                 }
 
                 if (!isHost && plyrPlayer) {
@@ -2222,9 +2274,8 @@
             loadChatMessages();
         }
 
-        async function loadMovieFromApi(slug, epIndex) {
+        async function loadMovieFromApi(slug, epIndex, serverIndex = 0) {
             try {
-                // 1. DỌN DẸP PLAYER CŨ ĐỂ KHÔNG BỊ TRÀN RAM / LỖI DOM
                 if (plyrPlayer) { 
                     plyrPlayer.destroy(); 
                     plyrPlayer = null;
@@ -2234,10 +2285,9 @@
                     window.hlsInstance = null;
                 }
                 
-                // 2. LẤY LẠI THẺ VIDEO (Vì Plyr có thể đã ghi đè làm mất DOM gốc)
                 videoElement = document.getElementById('main-player');
 
-                // 3. 🔥 XỬ LÝ PHIM NGUỒN NGOÀI (CUSTOM M3U8) TRƯỚC
+                // 1. Custom M3U8 Stream
                 if (slug === 'custom_m3u8_stream' && targetRoomData.customM3u8Url) {
                     document.getElementById('ui-movie-title').innerText = targetRoomData.movieName;
                     document.getElementById('ui-movie-ep').innerHTML = `<i class="fas fa-play-circle"></i> Đang phát: Tùy Chỉnh`;
@@ -2256,12 +2306,12 @@
                         initPlyrAndNetflix({name: targetRoomData.movieName, content: ""}, {name: "Tập tùy chỉnh"});
                     }
                     videoElement.setAttribute('data-loaded', 'true');
-                    return; // 👉 Đã thêm return chặn lỗi chạy tiếp xuống API bên dưới
+                    return;
                 }
 
-                // 4. 🔥 XỬ LÝ PHIM CÓ TRONG HỆ THỐNG
+                // 2. Fetch from APIs
                 const endpoints = [
-                    { url: `https://phimapi.com/phim/${slug}`, imgBase: 'https://phimimg.com/' }, // Đưa KKPhim lên Top 1
+                    { url: `https://phimapi.com/phim/${slug}`, imgBase: 'https://phimimg.com/' },
                     { url: `https://ophim1.com/v1/api/phim/${slug}`, imgBase: 'https://img.ophim1.com/uploads/movies/' }
                 ];
                 
@@ -2275,22 +2325,34 @@
                     else if (json.status && json.movie) movie = json.movie; 
 
                     if (movie) {
-                        if(json.episodes && json.episodes.length > 0) {
-                            globalEpisodes = json.episodes[0].server_data;
-                        } else if(movie.episodes && movie.episodes.length > 0) {
-                            globalEpisodes = movie.episodes[0].server_data || movie.episodes[0].items;
+                        movie.poster_url = getCleanImageUrl(movie.poster_url, api.imgBase);
+                        movie.thumb_url = getCleanImageUrl(movie.thumb_url, api.imgBase);
+
+                        let rawServers = [];
+                        if (json.episodes && json.episodes.length > 0) {
+                            rawServers = json.episodes;
+                        } else if (movie.episodes && movie.episodes.length > 0) {
+                            rawServers = movie.episodes;
                         }
                         
-                        if(!globalEpisodes) continue; 
+                        if (rawServers.length === 0) continue;
 
-                        const currentEp = globalEpisodes[epIndex];
+                        globalServers = rawServers.map(srv => ({
+                            server_name: srv.server_name || 'Vietsub',
+                            server_data: srv.server_data || srv.items || []
+                        }));
+
+                        const safeServerIdx = globalServers[serverIndex] ? serverIndex : 0;
+                        localServerIndex = safeServerIdx;
+                        globalEpisodes = globalServers[safeServerIdx].server_data;
+
+                        const currentEp = globalEpisodes[epIndex] || globalEpisodes[0];
                         document.getElementById('ui-movie-title').innerText = movie.name;
-                        document.getElementById('ui-movie-ep').innerHTML = `<i class="fas fa-play-circle"></i> Đang phát: ${currentEp.name}`;
+                        document.getElementById('ui-movie-ep').innerHTML = `<i class="fas fa-play-circle"></i> Đang phát: ${currentEp.name} (${globalServers[safeServerIdx].server_name})`;
 
                         const m3u8Url = currentEp.link_m3u8 || currentEp.link_embed;
                         
                         if (Hls.isSupported() && m3u8Url.includes('.m3u8')) {
-                            // SỬ DỤNG window.hlsInstance ĐỂ VƯỢT LỖI SCOPE
                             window.hlsInstance = new Hls(hlsConfig); 
                             window.hlsInstance.loadSource(m3u8Url);
                             window.hlsInstance.attachMedia(videoElement);
@@ -2310,13 +2372,64 @@
             }
         }
 
-        function injectCustomPlayerMenus(plyrInstance) {
+        // Render paginated episode cards inside the player popup
+    window.currentRoomChunkIdx = 0;
+    window.renderRoomEpisodesChunk = function(chunkIdx, movieData) {
+        const pepList = document.getElementById('dynamic-pep-list');
+        const popupTabsContainer = document.getElementById('popupEpTabs');
+        if (!pepList || !globalEpisodes || globalEpisodes.length === 0) return;
+
+        window.currentRoomChunkIdx = chunkIdx;
+        const CHUNK_SIZE = 10;
+        const totalChunks = Math.ceil(globalEpisodes.length / CHUNK_SIZE);
+
+        // Render pagination tabs if more than 10 episodes
+        if (popupTabsContainer) {
+            let tabsHtml = '';
+            if (totalChunks > 1) {
+                for (let i = 0; i < totalChunks; i++) {
+                    const start = i * CHUNK_SIZE + 1;
+                    const end = Math.min(start + CHUNK_SIZE - 1, globalEpisodes.length);
+                    const label = start === end ? `${start}` : `${start < 10 ? '0' + start : start} - ${end}`;
+                    const activeCls = i === chunkIdx ? 'active' : '';
+                    tabsHtml += `<div class="pep-tab-btn ${activeCls}" onclick="event.stopPropagation(); window.renderRoomEpisodesChunk(${i})">${label}</div>`;
+                }
+            }
+            popupTabsContainer.innerHTML = tabsHtml;
+        }
+
+        // Render episode cards
+        const startIdx = chunkIdx * CHUNK_SIZE;
+        const endIdx = Math.min(startIdx + CHUNK_SIZE, globalEpisodes.length);
+        const chunkData = globalEpisodes.slice(startIdx, endIdx);
+        const thumbImg = (movieData && (movieData.thumb_url || movieData.poster_url)) || (targetRoomData && targetRoomData.movieThumb) || 'https://wibey.netlify.app/home-background.jpg';
+
+        pepList.innerHTML = chunkData.map((ep, i) => {
+            const globalIdx = startIdx + i;
+            const epName = ep.name.toLowerCase().includes('tập') ? ep.name : `Tập ${ep.name}`;
+            const isActive = globalIdx === localEpIndex ? 'active' : '';
+            return `
+                <div class="pep-item ${isActive}" onclick="window.changeEpisode(${globalIdx})">
+                    <div class="pep-img-box">
+                        <img src="${thumbImg}" loading="lazy" alt="${epName}" onerror="this.src='https://wibey.netlify.app/home-background.jpg'">
+                        <div class="pep-play-overlay"><i class="fas fa-play"></i></div>
+                    </div>
+                    <div class="pep-info">
+                        <div class="pep-ep-name">${epName}</div>
+                        <div class="pep-desc">Nhấn để chuyển cả phòng sang ${epName}...</div>
+                    </div>
+                </div>
+            `;
+        }).join('');
+    };
+
+    function injectCustomPlayerMenus(plyrInstance, movieData) {
         if (window.innerWidth < 900) return;
 
         let retryCount = 0;
         let checkExist = setInterval(function() {
             retryCount++;
-            if(retryCount > 50) clearInterval(checkExist); 
+            if (retryCount > 50) clearInterval(checkExist); 
 
             const controls = document.querySelector('.plyr__controls');
             if (controls) {
@@ -2324,40 +2437,63 @@
                 if (controls.querySelector('.custom-controls-group')) return;
 
                 const plyrSettings = controls.querySelector('[data-plyr="settings"]');
-                if(plyrSettings) plyrSettings.style.display = 'none';
+                if (plyrSettings) plyrSettings.style.display = 'none';
 
-                const customGroup = document.createElement('div');
-                customGroup.className = 'custom-controls-group';
-                
-                let episodesHtml = '';
-                if (isHost) {
-                    let epsList = '';
-                    if (globalEpisodes && globalEpisodes.length > 0) {
-                        epsList = globalEpisodes.map((ep, idx) => `
-                            <div class="pep-item ${idx === localEpIndex ? 'active' : ''}" onclick="window.changeEpisode(${idx})">
-                                <div class="pep-info">
-                                    <div class="pep-ep-name">${ep.name}</div>
-                                </div>
-                            </div>
-                        `).join('');
-                    }
-                    
-                    episodesHtml = `
+                // Check whether current server is dubbed (Thuyết Minh / Lồng Tiếng)
+                const currentSrvName = (globalServers[localServerIndex]?.server_name || '').toLowerCase();
+                const isDubActive = currentSrvName.includes('thuyết minh') || currentSrvName.includes('lồng tiếng');
+
+                // Build Server List HTML
+                const serversListHtml = globalServers.map((srv, idx) => `
+                    <div class="pas-item server-menu-item ${idx === localServerIndex ? 'active' : ''}" data-srv-idx="${idx}">
+                        <i class="fas fa-check"></i> ${srv.server_name}
+                    </div>
+                `).join('');
+
+                // Build Episodes Menu (Host only)
+                const episodesHtml = isHost ? `
                     <div class="custom-control-wrapper">
                         <button class="plyr__custom-btn" id="btn-show-episodes-mini" title="Danh sách tập">
                             <i class="fas fa-clone"></i> Danh sách tập
                         </button>
                         <div class="plyr-popup-box popup-episodes" id="popup-episodes">
                             <div class="pep-header">
-                                <span>Chọn tập phim</span>
+                                <span>${movieData?.name || 'Danh sách tập'} (${globalEpisodes.length} tập)</span>
                                 <i class="fas fa-times" style="cursor:pointer;" onclick="document.getElementById('popup-episodes').classList.remove('active')"></i>
                             </div>
-                            <div class="pep-list" id="dynamic-pep-list">${epsList}</div>
+                            <div class="pep-tabs" id="popupEpTabs"></div>
+                            <div class="pep-list" id="dynamic-pep-list"></div>
                         </div>
                     </div>
-                    `;
-                }
+                ` : '';
 
+                // Build Server & Audio/Subtitle Menu
+                const audioSubHtml = `
+                    <div class="custom-control-wrapper">
+                        <button class="plyr__custom-btn" id="btn-show-audiosub-mini" title="Server, Âm thanh & Phụ đề">
+                            <i class="fa-solid fa-closed-captioning"></i> Server & Phụ đề
+                        </button>
+                        <div class="plyr-popup-box popup-audiosub" id="popup-audiosub" style="width: 480px; grid-template-columns: 1fr 1fr 1fr; gap: 15px;">
+                            <div class="pas-col">
+                                <h4>Server</h4>
+                                ${serversListHtml || '<div class="pas-item active"><i class="fas fa-check"></i> Mặc định</div>'}
+                            </div>
+                            <div class="pas-col">
+                                <h4>Phụ đề</h4>
+                                <div class="pas-item sub-item active" data-val="vi"><i class="fas fa-check"></i> Tiếng Việt</div>
+                                <div class="pas-item sub-item" data-val="off"><i class="fas fa-check"></i> Tắt</div>
+                            </div>
+                            <div class="pas-col">
+                                <h4>Âm thanh</h4>
+                                <div class="pas-item audio-item ${!isDubActive ? 'active' : ''}" data-val="vietsub"><i class="fas fa-check"></i> Tiếng Gốc</div>
+                                <div class="pas-item audio-item ${isDubActive ? 'active' : ''}" data-val="thuyetminh"><i class="fas fa-check"></i> Thuyết Minh</div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+
+                const customGroup = document.createElement('div');
+                customGroup.className = 'custom-controls-group';
                 customGroup.innerHTML = `
                     <div class="custom-control-wrapper">
                         <button class="plyr__custom-btn" id="btn-speed-custom" title="Tốc độ phát">
@@ -2388,6 +2524,7 @@
                     </div>
                     
                     ${episodesHtml}
+                    ${audioSubHtml}
 
                     <div class="custom-control-wrapper">
                         <button class="plyr__custom-btn" id="btn-pip-custom" title="Cửa sổ (PiP)">
@@ -2397,45 +2534,92 @@
                 `;
 
                 const fullscreenBtn = controls.querySelector('[data-plyr="fullscreen"]');
-                if(fullscreenBtn) controls.insertBefore(customGroup, fullscreenBtn);
+                if (fullscreenBtn) controls.insertBefore(customGroup, fullscreenBtn);
                 else controls.appendChild(customGroup);
 
-                // --- SỰ KIỆN NÚT PiP TÙY CHỈNH ---
+                // Render initial episode chunk
+                if (isHost) {
+                    const initialChunk = Math.floor(localEpIndex / 10);
+                    window.renderRoomEpisodesChunk(initialChunk, movieData);
+                }
+
+                // PiP Toggle
                 const pipBtn = document.getElementById('btn-pip-custom');
-                if(pipBtn) {
+                if (pipBtn) {
                     pipBtn.addEventListener('click', (e) => {
                         e.stopPropagation();
-                        if (plyrInstance) {
-                            plyrInstance.pip = !plyrInstance.pip;
-                        } else {
-                            const video = document.querySelector('video');
-                            if (document.pictureInPictureElement) {
-                                document.exitPictureInPicture();
-                            } else if (video && video.requestPictureInPicture) {
-                                video.requestPictureInPicture();
-                            }
-                        }
+                        if (plyrInstance) plyrInstance.pip = !plyrInstance.pip;
                     });
                 }
 
-                // --- SỰ KIỆN MỞ CÁC POPUP CHUNG ---
+                // Popup Toggles
                 const closeAllPopups = () => document.querySelectorAll('.plyr-popup-box').forEach(p => p.classList.remove('active'));
 
-                ['episodes', 'speed', 'quality'].forEach(key => {
+                ['episodes', 'audiosub', 'speed', 'quality'].forEach(key => {
                     const btn = document.getElementById(`btn-show-${key}-mini`) || document.getElementById(`btn-${key}-custom`);
-                    if(btn) {
+                    if (btn) {
                         btn.addEventListener('click', (e) => {
                             e.stopPropagation();
                             const p = document.getElementById(`popup-${key}`);
                             if (!p) return;
                             const isActive = p.classList.contains('active');
                             closeAllPopups();
-                            if(!isActive) p.classList.add('active');
+                            if (!isActive) p.classList.add('active');
                         });
                     }
                 });
 
-                // Xử lý Speed
+                // Server Selection Handler
+                document.querySelectorAll('#popup-audiosub .server-menu-item').forEach(item => {
+                    item.addEventListener('click', function(e) {
+                        e.stopPropagation();
+                        if (!isHost) return window.showToast("Chỉ chủ phòng mới có thể đổi Server!", "error");
+                        const targetIdx = parseInt(this.getAttribute('data-srv-idx'));
+                        if (targetIdx !== localServerIndex) {
+                            window.changeRoomServer(targetIdx);
+                        }
+                        closeAllPopups();
+                    });
+                });
+
+                // Subtitle Selection Handler
+                document.querySelectorAll('#popup-audiosub .sub-item').forEach(item => {
+                    item.addEventListener('click', function(e) {
+                        e.stopPropagation();
+                        this.parentElement.querySelectorAll('.sub-item').forEach(s => s.classList.remove('active'));
+                        this.classList.add('active');
+                        const val = this.getAttribute('data-val');
+                        window.showToast(val === 'vi' ? "Đã bật phụ đề Tiếng Việt" : "Đã tắt phụ đề", "success");
+                        closeAllPopups();
+                    });
+                });
+
+                // Audio Track Selection Handler (Switches to Vietsub or Thuyết Minh server)
+                document.querySelectorAll('#popup-audiosub .audio-item').forEach(item => {
+                    item.addEventListener('click', function(e) {
+                        e.stopPropagation();
+                        if (!isHost) return window.showToast("Chỉ chủ phòng mới có thể đổi âm thanh!", "error");
+                        const val = this.getAttribute('data-val');
+                        let targetServerIdx = -1;
+
+                        if (val === 'thuyetminh') {
+                            targetServerIdx = globalServers.findIndex(s => s.server_name.toLowerCase().includes('thuyết minh') || s.server_name.toLowerCase().includes('lồng tiếng'));
+                        } else {
+                            targetServerIdx = globalServers.findIndex(s => s.server_name.toLowerCase().includes('vietsub') || (!s.server_name.toLowerCase().includes('thuyết minh') && !s.server_name.toLowerCase().includes('lồng tiếng')));
+                        }
+
+                        if (targetServerIdx !== -1 && targetServerIdx !== localServerIndex) {
+                            window.changeRoomServer(targetServerIdx);
+                            closeAllPopups();
+                        } else if (targetServerIdx === localServerIndex) {
+                            closeAllPopups();
+                        } else {
+                            window.showToast("Phim hiện chưa có định dạng âm thanh này!", "error");
+                        }
+                    });
+                });
+
+                // Speed Handler
                 document.querySelectorAll('.speed-item').forEach(item => {
                     item.addEventListener('click', function(e) {
                         e.stopPropagation();
@@ -2448,7 +2632,7 @@
                     });
                 });
 
-                // Xử lý Quality
+                // Quality Handler
                 document.querySelectorAll('.quality-item').forEach(item => {
                     item.addEventListener('click', function(e) {
                         e.stopPropagation();
@@ -2456,14 +2640,13 @@
                         this.classList.add('active');
                         const qVal = parseInt(this.getAttribute('data-val'));
                         const badge = document.getElementById('quality-badge-ui');
-                        if(qVal === -1) { badge.innerText = "Auto"; badge.style.background = "var(--plyr-color-main)"; } 
-                        else { badge.innerText = qVal + "p"; badge.style.background = "var(--plyr-color-main)"; }
-                        if (window.hls) {
-                            if (qVal === -1) window.hls.currentLevel = -1; 
+                        badge.innerText = qVal === -1 ? "Auto" : qVal + "p";
+                        if (window.hlsInstance) {
+                            if (qVal === -1) window.hlsInstance.currentLevel = -1; 
                             else {
-                                let targetLevel = -1;
-                                window.hls.levels.forEach((lvl, i) => { if (lvl.height === qVal) targetLevel = i; });
-                                if(targetLevel !== -1) window.hls.currentLevel = targetLevel;
+                                window.hlsInstance.levels.forEach((lvl, i) => {
+                                    if (lvl.height === qVal) window.hlsInstance.currentLevel = i;
+                                });
                             }
                         }
                         closeAllPopups();
@@ -2493,9 +2676,38 @@
             });
             if (isHost) setupHostControls();
 
+            // Show controls only when mouse moves over the player area
+            const playerContainer = plyrPlayer.elements.container;
+            let mouseIdleTimer;
+
+            const handleMouseActivity = () => {
+                playerContainer.classList.add('mouse-active');
+                clearTimeout(mouseIdleTimer);
+                mouseIdleTimer = setTimeout(() => {
+                    // Keep controls visible if a custom popup menu is currently open
+                    if (!playerContainer.querySelector('.plyr-popup-box.active')) {
+                        playerContainer.classList.remove('mouse-active');
+                    }
+                }, 2000); // Hides 2 seconds after the mouse stops moving
+            };
+
+            playerContainer.addEventListener('mousemove', handleMouseActivity);
+            playerContainer.addEventListener('mouseleave', () => {
+                clearTimeout(mouseIdleTimer);
+                if (!playerContainer.querySelector('.plyr-popup-box.active')) {
+                    playerContainer.classList.remove('mouse-active');
+                }
+            });
+
+            // Remove mouse-active immediately on pause (works for both host clicks and remote sync pauses)
+            plyrPlayer.on('pause', () => {
+                clearTimeout(mouseIdleTimer);
+                playerContainer.classList.remove('mouse-active');
+            });
+
             // --- Bắt sự kiện ready để inject custom buttons ---
             plyrPlayer.on('ready', () => {
-                injectCustomPlayerMenus(plyrPlayer);
+                injectCustomPlayerMenus(plyrPlayer, movieData);
                 
                 if (window.innerWidth >= 1024) {
                     plyrPlayer.elements.wrapper.addEventListener('click', (e) => {
@@ -2782,7 +2994,7 @@
                     senderName: currentUser.customName || currentUser.displayName || "Khách",
                     receiverId: targetUid,
                     roomId: new URLSearchParams(window.location.search).get('room'),
-                    movieName: document.getElementById('film-name')?.innerText || "Phim",
+                    movieName: document.getElementById('ui-movie-title')?.innerText || targetRoomData?.movieName || "Phim",
                     status: "pending",
                     timestamp: Date.now()
                 });
@@ -2840,6 +3052,24 @@
                 });
             } catch(e) {}
         }
+
+        window.changeRoomServer = async (srvIdx) => {
+            window.closeModals();
+            if (srvIdx === localServerIndex || !globalServers[srvIdx]) return;
+            const currentTime = plyrPlayer ? plyrPlayer.currentTime : 0;
+            const wasPlaying = plyrPlayer ? plyrPlayer.playing : false;
+            try {
+                await updateDoc(doc(db, "watch_rooms", roomIdParam), {
+                    serverIndex: srvIdx,
+                    videoTime: currentTime,
+                    videoState: wasPlaying ? 'playing' : 'paused',
+                    updatedAt: Date.now()
+                });
+                window.showToast(`Đã chuyển sang ${globalServers[srvIdx].server_name}`, "success");
+            } catch (e) {
+                window.showToast("Lỗi khi chuyển server!", "error");
+            }
+        };
 
         // ================= KÊNH CHAT =================
         function loadChatMessages() {
