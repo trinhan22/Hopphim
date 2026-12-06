@@ -35,30 +35,21 @@
             background: var(--plyr-color-main);
         }
         /* Chỉnh lại khung chứa để không bị lỗi hiển thị */
-/* Replace overflow: hidden with overflow: visible on .player-box */
-.player-box {
-    background: #000;
-    border-radius: 12px;
-    overflow: visible !important; /* Allows popups to extend outside the player box */
-    width: 100%;
-    box-shadow: 0 10px 40px rgba(0,0,0,0.6);
-    position: relative;
-    z-index: 20; /* Ensures the player layer sits above the movie info section below it */
-}
-
-/* Ensure Plyr itself doesn't clip the popup */
-.plyr {
-    aspect-ratio: 16/9;
-    width: 100%;
-    overflow: visible !important;
-    border-radius: 12px;
-}
-
-/* Keep the rounded corners on the actual video area */
-.plyr__video-wrapper {
-    border-radius: 12px;
-    overflow: hidden;
-}
+        .player-box {
+            background: #000;
+            border-radius: 12px;
+            overflow: hidden;
+            width: 100%;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.6);
+        }
+        #player-container {
+            width: 100%;
+            background: #000;
+        }
+        .plyr {
+            aspect-ratio: 16/9;
+            width: 100%;
+        }
         .aspect-ratio-16-9 {
             padding-top: 0 !important; /* Xóa bỏ padding gây dư thừa */
             height: auto !important;
@@ -4008,10 +3999,7 @@ footer {
             // Remove mouse-active immediately on pause so only movie info shows until mouse moves
             plyrInstance.on('pause', () => {
                 clearTimeout(mouseIdleTimer);
-                // Only hide controls on pause if no popup is open
-                if (!playerContainer.querySelector('.plyr-popup-box.active')) {
-                    playerContainer.classList.remove('mouse-active');
-                }
+                playerContainer.classList.remove('mouse-active');
             });
 
             if (window.innerWidth >= 1024) {
@@ -4210,7 +4198,12 @@ footer {
                 }
 
                 // --- SỰ KIỆN MỞ CÁC POPUP CHUNG ---
-                const closeAllPopups = () => document.querySelectorAll('.plyr-popup-box').forEach(p => p.classList.remove('active'));
+                const closeAllPopups = () => // Prevent clicks inside the popup from triggering the document "click outside" close handler
+                document.querySelectorAll('.plyr-popup-box').forEach(popup => {
+                    popup.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                    });
+                });
 
                 ['episodes', 'audiosub', 'speed', 'quality'].forEach(key => {
                     const btn = document.getElementById(`btn-show-${key}-mini`) || document.getElementById(`btn-${key}-custom`);
@@ -4694,8 +4687,7 @@ footer {
         const svData = window.currentMovieEpisodesData[window.currentServerIndex].server_data;
         if(!svData) return;
 
-        // In renderEpisodeList and changeEp:
-        window.currentActiveChunkIdx = Math.floor(targetIndex / 10); // Match CHUNK_SIZE = 10
+        window.currentActiveChunkIdx = chunkIdx;
         const CHUNK_SIZE = 10;
         const totalChunks = Math.ceil(svData.length / CHUNK_SIZE);
         
@@ -4859,7 +4851,12 @@ footer {
         saveHistoryTimeout = setTimeout(() => {
             if(window.currentUser) window.saveToHistory(currentMovieData, currentEpName, 0); 
         }, 10000); 
-    }
+        
+        const epPopup = document.getElementById('popup-episodes');
+            if (epPopup) {
+                epPopup.classList.remove('active');
+            }
+        }
 
     function showPrerollAd(link, type, time) {
             const container = document.getElementById('player-container');
