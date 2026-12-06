@@ -3999,7 +3999,10 @@ footer {
             // Remove mouse-active immediately on pause so only movie info shows until mouse moves
             plyrInstance.on('pause', () => {
                 clearTimeout(mouseIdleTimer);
-                playerContainer.classList.remove('mouse-active');
+                // Only hide controls on pause if no popup is open
+                if (!playerContainer.querySelector('.plyr-popup-box.active')) {
+                    playerContainer.classList.remove('mouse-active');
+                }
             });
 
             if (window.innerWidth >= 1024) {
@@ -4682,7 +4685,8 @@ footer {
         const svData = window.currentMovieEpisodesData[window.currentServerIndex].server_data;
         if(!svData) return;
 
-        window.currentActiveChunkIdx = chunkIdx;
+        // In renderEpisodeList and changeEp:
+        window.currentActiveChunkIdx = Math.floor(targetIndex / 10); // Match CHUNK_SIZE = 10
         const CHUNK_SIZE = 10;
         const totalChunks = Math.ceil(svData.length / CHUNK_SIZE);
         
