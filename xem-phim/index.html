@@ -982,18 +982,69 @@
         
         /* NÚT BÊN TRÁI: Thụt vào trong, Bo góc ngoài (trái), Vuông góc trong (phải) */
         .slider-nav-btn.left { 
-            left: -18; /* Nằm sát mép trong của danh sách */
-            border-radius: 18px 0 0 18px; 
-            /* Đổ bóng đen gradient từ lề mờ dần vào trong */
+            left: 0 !important;
+            border-radius: 10px 0 0 10px; 
             background: linear-gradient(to right, rgba(18, 18, 18, 0.9) 0%, rgba(18, 18, 18, 0.2) 100%);
         }
-        
-        /* NÚT BÊN PHẢI: Thụt vào trong, Bo góc ngoài (phải), Vuông góc trong (trái) */
         .slider-nav-btn.right { 
-            right: -18; /* Nằm sát mép trong của danh sách */
-            border-radius: 0 18px 18px 0; 
-            /* Đổ bóng đen gradient từ lề mờ dần vào trong */
+            right: 0 !important;
+            border-radius: 0 10px 10px 0; 
             background: linear-gradient(to left, rgba(18, 18, 18, 0.9) 0%, rgba(18, 18, 18, 0.2) 100%);
+        }
+
+        /* Chống tràn thanh cuộn khi chạy hiệu ứng trượt trang */
+        .slider-container {
+            overflow: hidden;
+        }
+        #dynamic-pep-list {
+            overflow-x: hidden;
+        }
+
+        /* --- HIỆU ỨNG CHUYỂN TRANG DANH SÁCH TẬP (DƯỚI & TRÊN PLAYER) & SERVER --- */
+        #episodeListDesktop,
+        #dynamic-pep-list {
+            transition: opacity 0.18s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        #episodeListDesktop.is-switching-next,
+        #dynamic-pep-list.is-switching-next {
+            opacity: 0;
+            transform: translateX(-22px);
+            pointer-events: none;
+        }
+        #episodeListDesktop.is-switching-prev,
+        #dynamic-pep-list.is-switching-prev {
+            opacity: 0;
+            transform: translateX(22px);
+            pointer-events: none;
+        }
+        #episodeListDesktop.is-switching,
+        #dynamic-pep-list.is-switching {
+            opacity: 0;
+            transform: translateY(10px);
+            pointer-events: none;
+        }
+
+        @keyframes epPageEnterNext {
+            from { opacity: 0; transform: translateX(22px); }
+            to   { opacity: 1; transform: translateX(0); }
+        }
+        @keyframes epPageEnterPrev {
+            from { opacity: 0; transform: translateX(-22px); }
+            to   { opacity: 1; transform: translateX(0); }
+        }
+        @keyframes epListEnter {
+            from { opacity: 0; transform: translateY(10px); }
+            to   { opacity: 1; transform: translateY(0); }
+        }
+
+        .ep-page-enter-next {
+            animation: epPageEnterNext 0.3s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+        .ep-page-enter-prev {
+            animation: epPageEnterPrev 0.3s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+        .ep-list-enter {
+            animation: epListEnter 0.3s cubic-bezier(0.22, 1, 0.36, 1) forwards;
         }
         
         /* Hiệu ứng rực sáng khi rê chuột vào */
@@ -4297,7 +4348,7 @@ footer {
                 if(fullscreenBtn) controls.insertBefore(customGroup, fullscreenBtn);
                 else controls.appendChild(customGroup);
 
-                window.renderChunkToDOM(window.currentActiveChunkIdx);
+                window.renderChunkToDOM(window.currentActiveChunkIdx, false);
 
                 // --- SỰ KIỆN NÚT PiP TÙY CHỈNH ---
                 // --- HÀM ĐÓNG TẤT CẢ POPUP & CHẶN NỔI BỌT BÊN TRONG POPUP ---
@@ -4816,209 +4867,139 @@ footer {
         }
     }
 
-    window._epRenderToken = 0;
+window._epRenderToken = 0;
 
-    window.renderChunkToDOM = function(chunkIdx, animate = true) {
-        if (!window.currentMovieEpisodesData || window.currentMovieEpisodesData.length === 0) return;
-        const svData = window.currentMovieEpisodesData[window.currentServerIndex].server_data;
-        if (!svData) return;
+window.renderChunkToDOM = function(chunkIdx, animate = true) {
+    if (!window.currentMovieEpisodesData || window.currentMovieEpisodesData.length === 0) return;
+    const svData = window.currentMovieEpisodesData[window.currentServerIndex].server_data;
+    if (!svData) return;
 
-        window.currentActiveChunkIdx = chunkIdx;
-        const CHUNK_SIZE = 10;
-        const totalChunks = Math.ceil(svData.length / CHUNK_SIZE);
+    const prevChunkIdx = window.currentActiveChunkIdx;
+    window.currentActiveChunkIdx = chunkIdx;
+    const CHUNK_SIZE = 10;
+    const totalChunks = Math.ceil(svData.length / CHUNK_SIZE);
 
-        let tabsHtmlBottom = '';
-        let tabsHtmlPopup = '';
+    // 1. Cập nhật tab phân trang ngay lập tức (cả dưới player và popup trên player)
+    let tabsHtmlBottom = '';
+    let tabsHtmlPopup = '';
 
-        if (totalChunks > 1) {
-            for (let i = 0; i < totalChunks; i++) {
-                const start = i * CHUNK_SIZE + 1;
-                let end = start + CHUNK_SIZE - 1;
-                if (end > svData.length) end = svData.length;
+    if (totalChunks > 1) {
+        for (let i = 0; i < totalChunks; i++) {
+            const start = i * CHUNK_SIZE + 1;
+            let end = start + CHUNK_SIZE - 1;
+            if (end > svData.length) end = svData.length;
 
-                const label = start === end ? start : `${start < 10 ? '0' + start : start} - ${end}`;
-                const activeCls = i === chunkIdx ? 'active' : '';
+            const label = start === end ? start : `${start < 10 ? '0' + start : start} - ${end}`;
+            const activeCls = i === chunkIdx ? 'active' : '';
 
-                tabsHtmlBottom += `<div class="ep-tab-btn ${activeCls}" onclick="window.renderChunkToDOM(${i}, true)">${label}</div>`;
-                tabsHtmlPopup += `<div class="pep-tab-btn ${activeCls}" onclick="window.renderChunkToDOM(${i}, true)">${label}</div>`;
-            }
+            tabsHtmlBottom += `<div class="ep-tab-btn ${activeCls}" onclick="window.renderChunkToDOM(${i}, true)">${label}</div>`;
+            tabsHtmlPopup += `<div class="pep-tab-btn ${activeCls}" onclick="window.renderChunkToDOM(${i}, true)">${label}</div>`;
         }
+    }
 
-        const bottomTabsContainer = document.getElementById('epGroupTabsBottom');
-        if (bottomTabsContainer) bottomTabsContainer.innerHTML = tabsHtmlBottom;
+    const bottomTabsContainer = document.getElementById('epGroupTabsBottom');
+    if (bottomTabsContainer) bottomTabsContainer.innerHTML = tabsHtmlBottom;
 
-        const popupTabsContainer = document.getElementById('popupEpTabs');
-        if (popupTabsContainer) popupTabsContainer.innerHTML = tabsHtmlPopup;
+    const popupTabsContainer = document.getElementById('popupEpTabs');
+    if (popupTabsContainer) popupTabsContainer.innerHTML = tabsHtmlPopup;
 
-        const startIdx = chunkIdx * CHUNK_SIZE;
-        const endIdx = Math.min(startIdx + CHUNK_SIZE, svData.length);
-        const chunkData = svData.slice(startIdx, endIdx);
+    // 2. Tạo HTML cho trang tập mới
+    const startIdx = chunkIdx * CHUNK_SIZE;
+    const endIdx = Math.min(startIdx + CHUNK_SIZE, svData.length);
+    const chunkData = svData.slice(startIdx, endIdx);
 
-        let bottomHtml = '';
-        let popupHtml = '';
+    let bottomHtml = '';
+    let popupHtml = '';
 
-        let fallbackImg = currentMovieData?.thumb_url || currentMovieData?.poster_url || '/home-background.jpg';
-        if (fallbackImg && !fallbackImg.startsWith('http')) fallbackImg = IMG_BASE + fallbackImg;
-        const movieTime = currentMovieData?.time || 'Đang cập nhật';
-        const movieLang = currentMovieData?.lang || 'Vietsub';
+    let fallbackImg = currentMovieData?.thumb_url || currentMovieData?.poster_url || '/home-background.jpg';
+    if (fallbackImg && !fallbackImg.startsWith('http')) fallbackImg = IMG_BASE + fallbackImg;
+    const movieTime = currentMovieData?.time || 'Đang cập nhật';
+    const movieLang = currentMovieData?.lang || 'Vietsub';
 
-        chunkData.forEach((ep, i) => {
-            const globalIdx = startIdx + i;
-            let epName = ep.name;
-            if (!epName.toLowerCase().includes('tập')) epName = `Tập ${epName}`;
+    chunkData.forEach((ep, i) => {
+        const globalIdx = startIdx + i;
+        let epName = ep.name;
+        if (!epName.toLowerCase().includes('tập')) epName = `Tập ${epName}`;
 
-            const isActive = (window.currentEpIndex === globalIdx) ? 'active' : '';
-            const link = ep.link_m3u8 || ep.link_embed || "";
-            const type = 'hls';
+        const isActive = (window.currentEpIndex === globalIdx) ? 'active' : '';
+        const link = ep.link_m3u8 || ep.link_embed || "";
+        const type = 'hls';
 
-            bottomHtml += `
-                <div class="ep-card-premium ${isActive}" id="btn-ep-premium-${globalIdx}" onclick="window.changeEp('${link}', '${type}', this, '${epName}', 0, ${globalIdx})">
-                    <div class="ep-thumb">
-                        <img src="${fallbackImg}" loading="lazy" alt="${epName}">
-                        <div class="ep-play-icon"><i class="fas fa-play"></i></div>
-                    </div>
-                    <div class="ep-name">${epName}</div>
-                    <div class="ep-meta"><span>${movieLang}</span><span>|</span><span>${movieTime}</span></div>
-                    <div class="ep-desc-mini">Đón xem những tình tiết mới nhất của phim trong ${epName}...</div>
-                </div>`;
+        bottomHtml += `
+            <div class="ep-card-premium ${isActive}" id="btn-ep-premium-${globalIdx}" onclick="window.changeEp('${link}', '${type}', this, '${epName}', 0, ${globalIdx})">
+                <div class="ep-thumb">
+                    <img src="${fallbackImg}" loading="lazy" alt="${epName}">
+                    <div class="ep-play-icon"><i class="fas fa-play"></i></div>
+                </div>
+                <div class="ep-name">${epName}</div>
+                <div class="ep-meta"><span>${movieLang}</span><span>|</span><span>${movieTime}</span></div>
+                <div class="ep-desc-mini">Đón xem những tình tiết mới nhất của phim trong ${epName}...</div>
+            </div>`;
 
-            popupHtml += `
-                <div class="pep-item ${isActive}" id="btn-pep-popup-${globalIdx}" onclick="window.changeEp('${link}', '${type}', null, '${epName}', 0, ${globalIdx})">
-                    <div class="pep-img-box">
-                        <img src="${fallbackImg}" alt="${epName}">
-                        <div class="pep-play-overlay"><i class="fas fa-play"></i></div>
-                    </div>
-                    <div class="pep-info">
-                        <div class="pep-ep-name">${epName}</div>
-                        <div class="pep-desc">Khám phá diễn biến tiếp theo của phim...</div>
-                    </div>
-                </div>`;
-        });
+        popupHtml += `
+            <div class="pep-item ${isActive}" id="btn-pep-popup-${globalIdx}" onclick="window.changeEp('${link}', '${type}', null, '${epName}', 0, ${globalIdx})">
+                <div class="pep-img-box">
+                    <img src="${fallbackImg}" alt="${epName}">
+                    <div class="pep-play-overlay"><i class="fas fa-play"></i></div>
+                </div>
+                <div class="pep-info">
+                    <div class="pep-ep-name">${epName}</div>
+                    <div class="pep-desc">Khám phá diễn biến tiếp theo của phim...</div>
+                </div>
+            </div>`;
+    });
 
-        const desktopList = document.getElementById('episodeListDesktop');
-        const pepList = document.getElementById('dynamic-pep-list');
-        const shouldAnimate = animate && desktopList && desktopList.children.length > 0;
-        const renderToken = ++window._epRenderToken;
+    const desktopList = document.getElementById('episodeListDesktop');
+    const pepList = document.getElementById('dynamic-pep-list');
+    const hasExistingContent = (desktopList && desktopList.children.length > 0) || (pepList && pepList.children.length > 0);
+    const shouldAnimate = animate && hasExistingContent;
 
-        const applyContent = () => {
-            if (renderToken !== window._epRenderToken) return;
-            if (desktopList) {
-                desktopList.innerHTML = bottomHtml;
-                desktopList.scrollLeft = 0;
-                desktopList.classList.remove('is-switching', 'ep-list-enter');
-                void desktopList.offsetWidth;
-                if (shouldAnimate) desktopList.classList.add('ep-list-enter');
-            }
-            if (pepList) {
-                pepList.innerHTML = popupHtml;
-                pepList.scrollTop = 0;
-                pepList.classList.remove('is-switching', 'ep-list-enter');
-                void pepList.offsetWidth;
-                if (shouldAnimate) pepList.classList.add('ep-list-enter');
-            }
-        };
+    // Xác định hướng chuyển trang: tiến (trái -> phải), lùi (phải -> trái), hoặc đổi server
+    let exitClass = 'is-switching';
+    let enterClass = 'ep-list-enter';
+    if (chunkIdx > prevChunkIdx) {
+        exitClass = 'is-switching-next';
+        enterClass = 'ep-page-enter-next';
+    } else if (chunkIdx < prevChunkIdx) {
+        exitClass = 'is-switching-prev';
+        enterClass = 'ep-page-enter-prev';
+    }
 
-        if (shouldAnimate) {
-            desktopList.classList.remove('ep-list-enter');
-            desktopList.classList.add('is-switching');
-            if (pepList) {
-                pepList.classList.remove('ep-list-enter');
-                pepList.classList.add('is-switching');
-            }
-            setTimeout(applyContent, 160);
-        } else {
-            applyContent();
+    const animClasses = ['is-switching', 'is-switching-next', 'is-switching-prev', 'ep-list-enter', 'ep-page-enter-next', 'ep-page-enter-prev'];
+    const renderToken = ++window._epRenderToken;
+
+    const applyContent = () => {
+        if (renderToken !== window._epRenderToken) return;
+        if (desktopList) {
+            desktopList.innerHTML = bottomHtml;
+            desktopList.scrollLeft = 0;
+            desktopList.classList.remove(...animClasses);
+            void desktopList.offsetWidth;
+            if (shouldAnimate) desktopList.classList.add(enterClass);
+        }
+        if (pepList) {
+            pepList.innerHTML = popupHtml;
+            pepList.scrollTop = 0;
+            pepList.classList.remove(...animClasses);
+            void pepList.offsetWidth;
+            if (shouldAnimate) pepList.classList.add(enterClass);
         }
     };
 
-
-
-    // HÀM 2: VẼ GIAO DIỆN CHÍNH (IN TAB & IN LIST TẬP)
-    window.renderChunkToDOM = function(chunkIdx) {
-        if(!window.currentMovieEpisodesData || window.currentMovieEpisodesData.length === 0) return;
-        const svData = window.currentMovieEpisodesData[window.currentServerIndex].server_data;
-        if(!svData) return;
-
-        window.currentActiveChunkIdx = chunkIdx;
-        const CHUNK_SIZE = 10;
-        const totalChunks = Math.ceil(svData.length / CHUNK_SIZE);
-        
-        // 1. VẼ NÚT TAB (CẢ BÊN NGOÀI VÀ TRONG POPUP)
-        let tabsHtmlBottom = '';
-        let tabsHtmlPopup = '';
-        
-        if (totalChunks > 1) {
-            for(let i = 0; i < totalChunks; i++) {
-                const start = i * CHUNK_SIZE + 1;
-                let end = start + CHUNK_SIZE - 1;
-                if(end > svData.length) end = svData.length;
-                
-                const label = start === end ? start : `${start < 10 ? '0'+start : start} - ${end}`;
-                const activeCls = i === chunkIdx ? 'active' : '';
-                
-                tabsHtmlBottom += `<div class="ep-tab-btn ${activeCls}" onclick="window.renderChunkToDOM(${i})">${label}</div>`;
-                tabsHtmlPopup += `<div class="pep-tab-btn ${activeCls}" onclick="window.renderChunkToDOM(${i})">${label}</div>`;
-            }
+    if (shouldAnimate) {
+        if (desktopList) {
+            desktopList.classList.remove(...animClasses);
+            desktopList.classList.add(exitClass);
         }
-        
-        const bottomTabsContainer = document.getElementById('epGroupTabsBottom');
-        if(bottomTabsContainer) bottomTabsContainer.innerHTML = tabsHtmlBottom;
-        
-        const popupTabsContainer = document.getElementById('popupEpTabs');
-        if(popupTabsContainer) popupTabsContainer.innerHTML = tabsHtmlPopup;
-
-        // 2. VẼ DANH SÁCH TẬP CỦA TRANG HIỆN TẠI
-        const startIdx = chunkIdx * CHUNK_SIZE;
-        const endIdx = Math.min(startIdx + CHUNK_SIZE, svData.length);
-        const chunkData = svData.slice(startIdx, endIdx);
-        
-        let bottomHtml = ''; let popupHtml = '';
-        
-        let fallbackImg = currentMovieData?.thumb_url || currentMovieData?.poster_url || '/home-background.jpg';
-        if (fallbackImg && !fallbackImg.startsWith('http')) fallbackImg = IMG_BASE + fallbackImg;
-        const movieQuality = currentMovieData?.quality || 'FHD';
-        const movieTime = currentMovieData?.time || 'Đang cập nhật';
-        const movieLang = currentMovieData?.lang || 'Vietsub';
-
-        chunkData.forEach((ep, i) => {
-            const globalIdx = startIdx + i; // Lấy đúng số Index toàn cục của phim
-            let epName = ep.name;
-            if (!epName.toLowerCase().includes('tập')) epName = `Tập ${epName}`;
-            
-            const isActive = (window.currentEpIndex === globalIdx) ? 'active' : '';
-            const link = ep.link_m3u8 || ep.link_embed || "";
-            const type = 'hls'; // Force fully featured custom player (Plyr)
-            
-            // Giao diện list bên dưới
-            bottomHtml += `
-                <div class="ep-card-premium ${isActive}" id="btn-ep-premium-${globalIdx}" onclick="window.changeEp('${link}', '${type}', this, '${epName}', 0, ${globalIdx})">
-                    <div class="ep-thumb">
-                        <img src="${fallbackImg}" loading="lazy" alt="${epName}">
-                        <div class="ep-play-icon"><i class="fas fa-play"></i></div>
-                    </div>
-                    <div class="ep-name">${epName}</div>
-                    <div class="ep-meta"><span>${movieLang}</span><span>|</span><span>${movieTime}</span></div>
-                    <div class="ep-desc-mini">Đón xem những tình tiết mới nhất của phim trong ${epName}...</div>
-                </div>`;
-                
-            // Giao diện list trong Popup
-            popupHtml += `
-                <div class="pep-item ${isActive}" id="btn-pep-popup-${globalIdx}" onclick="window.changeEp('${link}', '${type}', null, '${epName}', 0, ${globalIdx})">
-                    <div class="pep-img-box">
-                        <img src="${fallbackImg}" alt="${epName}">
-                        <div class="pep-play-overlay"><i class="fas fa-play"></i></div>
-                    </div>
-                    <div class="pep-info">
-                        <div class="pep-ep-name">${epName}</div>
-                        <div class="pep-desc">Khám phá diễn biến tiếp theo của phim...</div>
-                    </div>
-                </div>`;
-        });
-        
-        document.getElementById('episodeListDesktop').innerHTML = bottomHtml;
-        const pepList = document.getElementById('dynamic-pep-list');
-        if(pepList) pepList.innerHTML = popupHtml;
+        if (pepList) {
+            pepList.classList.remove(...animClasses);
+            pepList.classList.add(exitClass);
+        }
+        setTimeout(applyContent, 170);
+    } else {
+        applyContent();
     }
+};
 
     // --- CÁC HÀM HỖ TRỢ KHÁC ---
     let isLoadingHidden = false; // Cờ đảm bảo chỉ tắt loading 1 lần
@@ -5070,9 +5051,9 @@ footer {
 
         window.currentEpIndex = index;
         
-        const targetChunk = Math.floor(index / 30);
+        const targetChunk = Math.floor(index / 10);
         if (targetChunk !== window.currentActiveChunkIdx) {
-            window.renderChunkToDOM(targetChunk);
+            window.renderChunkToDOM(targetChunk, true);
         }
         
         document.querySelectorAll('.ep-card-premium, .pep-item').forEach(b => b.classList.remove('active'));
