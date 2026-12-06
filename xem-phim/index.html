@@ -2617,6 +2617,38 @@ footer {
 .crew-link:hover {
     color: #fff;
 }
+
+
+/* =========================================
+   PAUSED PLAYER — HIDE CONTROLS UNTIL HOVER
+   ========================================= */
+
+/* Hide the bottom control bar when paused */
+.plyr--video.plyr--paused .plyr__controls {
+    opacity: 0 !important;
+    visibility: hidden !important;
+    pointer-events: none !important;
+    transition: opacity 0.3s ease, visibility 0.3s ease !important;
+}
+
+/* Show the bottom control bar when hovering over the player */
+.plyr--video.plyr--paused:hover .plyr__controls {
+    opacity: 1 !important;
+    visibility: visible !important;
+    pointer-events: auto !important;
+}
+
+/* Keep movie information visible while paused */
+.plyr--video.plyr--paused .pause-overlay.active {
+    opacity: 1 !important;
+    visibility: visible !important;
+}
+
+/* Smooth transition for the controls */
+.plyr--video .plyr__controls {
+    transition: opacity 0.3s ease, visibility 0.3s ease;
+}
+
     </style>
 </head>
 <body>
@@ -4467,10 +4499,17 @@ footer {
             </div>`;
 
         player.elements.container.appendChild(overlay);
+        
+        player.on('pause', () => {
+            if (!player.ended) {
+                overlay.classList.add('active');
+            }
+        });
 
-        player.on('pause', () => { if (!player.ended) overlay.classList.add('active'); });
-        player.on('play', () => overlay.classList.remove('active'));
-        player.on('seeking', () => overlay.classList.remove('active'));
+        player.on('play', () => {
+            overlay.classList.remove('active');
+        });
+
     }
     
     // --- LOAD MOVIE & LOGIC CHÍNH ---
