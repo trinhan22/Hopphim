@@ -106,6 +106,23 @@
 
         /* 2. Cụm nút bấm tùy chỉnh trên thanh điều khiển Plyr */
         .plyr__controls .custom-controls-group { display: flex; align-items: center; gap: 5px; }
+
+        /* Hide bottom controls by default even when paused, unless the mouse is active over the player */
+        .plyr--video.plyr--paused .plyr__controls {
+            opacity: 0 !important;
+            pointer-events: none !important;
+            transform: translateY(100%) !important;
+        }
+
+        /* Show bottom controls when mouse moves over the player (or while hovering controls/popups) */
+        .plyr--video.mouse-active .plyr__controls,
+        .plyr--video .plyr__controls:hover,
+        .plyr--video.plyr--paused.mouse-active .plyr__controls {
+            opacity: 1 !important;
+            pointer-events: auto !important;
+            transform: translateY(0) !important;
+        }
+
         .plyr__custom-btn {
             background: transparent; border: none; color: #e5e5e5; font-family: var(--font-main);
             font-size: 0.95rem; font-weight: 600; display: flex; align-items: center; gap: 8px;
@@ -3955,6 +3972,35 @@ footer {
             setupAutoRotation(plyrInstance);   
             injectCustomPlayerMenus(plyrInstance);
             setupThumbnailPreview(plyrInstance, sourceType, sourceLink);
+
+            // Show controls only when mouse moves over the player area
+            const playerContainer = plyrInstance.elements.container;
+            let mouseIdleTimer;
+
+            const handleMouseActivity = () => {
+                playerContainer.classList.add('mouse-active');
+                clearTimeout(mouseIdleTimer);
+                mouseIdleTimer = setTimeout(() => {
+                    // Keep controls visible if a custom popup menu is currently open
+                    if (!playerContainer.querySelector('.plyr-popup-box.active')) {
+                        playerContainer.classList.remove('mouse-active');
+                    }
+                }, 2000); // Hides 2 seconds after the mouse stops moving
+            };
+
+            playerContainer.addEventListener('mousemove', handleMouseActivity);
+            playerContainer.addEventListener('mouseleave', () => {
+                clearTimeout(mouseIdleTimer);
+                if (!playerContainer.querySelector('.plyr-popup-box.active')) {
+                    playerContainer.classList.remove('mouse-active');
+                }
+            });
+
+            // Remove mouse-active immediately on pause so only movie info shows until mouse moves
+            plyrInstance.on('pause', () => {
+                clearTimeout(mouseIdleTimer);
+                playerContainer.classList.remove('mouse-active');
+            });
 
             if (window.innerWidth >= 1024) {
                 plyrInstance.elements.wrapper.addEventListener('click', (e) => {
