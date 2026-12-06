@@ -35,21 +35,30 @@
             background: var(--plyr-color-main);
         }
         /* Chỉnh lại khung chứa để không bị lỗi hiển thị */
-        .player-box {
-            background: #000;
-            border-radius: 12px;
-            overflow: hidden;
-            width: 100%;
-            box-shadow: 0 10px 40px rgba(0,0,0,0.6);
-        }
-        #player-container {
-            width: 100%;
-            background: #000;
-        }
-        .plyr {
-            aspect-ratio: 16/9;
-            width: 100%;
-        }
+/* Replace overflow: hidden with overflow: visible on .player-box */
+.player-box {
+    background: #000;
+    border-radius: 12px;
+    overflow: visible !important; /* Allows popups to extend outside the player box */
+    width: 100%;
+    box-shadow: 0 10px 40px rgba(0,0,0,0.6);
+    position: relative;
+    z-index: 20; /* Ensures the player layer sits above the movie info section below it */
+}
+
+/* Ensure Plyr itself doesn't clip the popup */
+.plyr {
+    aspect-ratio: 16/9;
+    width: 100%;
+    overflow: visible !important;
+    border-radius: 12px;
+}
+
+/* Keep the rounded corners on the actual video area */
+.plyr__video-wrapper {
+    border-radius: 12px;
+    overflow: hidden;
+}
         .aspect-ratio-16-9 {
             padding-top: 0 !important; /* Xóa bỏ padding gây dư thừa */
             height: auto !important;
