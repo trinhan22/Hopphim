@@ -1143,17 +1143,28 @@
             padding: 5px 10px;
             white-space: nowrap;
         }
-        .plyr__custom-btn i { font-size: 1.1rem; color: #e5e5e5 !important; transition: all 0.25s ease !important; }
+        .plyr--video .plyr__controls .plyr__custom-btn i {
+            font-size: 1.1rem;
+            color: #e5e5e5 !important;
+            transition: all 0.25s ease !important;
+        }
 
         .plyr--video .plyr__controls .plyr__control:hover,
         .plyr--video .plyr__controls .plyr__control[aria-expanded=true],
+        .plyr--video .plyr__controls .plyr__volume > button:hover,
         .plyr--video .plyr__controls .plyr__custom-btn:hover {
             background: rgba(255, 255, 255, 0.12) !important;
             opacity: 1 !important;
             color: var(--plyr-color-main) !important;
         }
-        .plyr--video .plyr__controls .plyr__control:hover svg { fill: var(--plyr-color-main) !important; }
-        .plyr__custom-btn:hover i { color: #fff !important; }
+        .plyr--video .plyr__controls .plyr__control:hover svg,
+        .plyr--video .plyr__controls .plyr__control[aria-expanded=true] svg,
+        .plyr--video .plyr__controls .plyr__volume > button:hover svg {
+            fill: var(--plyr-color-main) !important;
+        }
+        .plyr--video .plyr__controls .plyr__custom-btn:hover i {
+            color: var(--plyr-color-main) !important;
+        }
 
         .plyr__custom-icon-btn {
             background: transparent;
