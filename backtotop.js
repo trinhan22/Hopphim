@@ -4,7 +4,7 @@
     style.textContent = `
         .back-to-top-btn {
             position: fixed;
-            bottom: 66px;
+            bottom: 36px;
             right: 36px;
             width: 55px; 
             height: 55px;
